@@ -2,13 +2,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import * as credentialApi from "../index.js";
 import {
   getActiveProfile,
   getActiveProfileName,
   listProfiles,
   loadProfiles,
 } from "../profiles.js";
-import { switchProfileAtomically } from "../index.js";
+import {
+  clearProviderCache,
+  getCredentialProvider,
+  switchProfileAtomically,
+} from "../index.js";
 import { vi } from "vitest";
 
 let tempDir: string;
@@ -21,6 +26,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  clearProviderCache();
   await fs.promises.rm(tempDir, { recursive: true, force: true });
   delete process.env.QBO_PROFILES_FILE;
   loadProfiles();
@@ -104,6 +110,22 @@ describe("profile upload roots", () => {
 });
 
 describe("atomic profile switching", () => {
+  it("does not expose non-atomic profile mutation APIs", () => {
+    expect(Object.hasOwn(credentialApi, "setActiveProfile")).toBe(false);
+    expect(Object.hasOwn(credentialApi, "switchProfile")).toBe(false);
+    expect(Object.hasOwn(credentialApi, "switchProfileAtomically")).toBe(true);
+  });
+
+  it("clears the credential provider cache when atomically switching profiles", async () => {
+    await loadTwoProfiles();
+    clearProviderCache();
+    const previousProvider = await getCredentialProvider();
+
+    await switchProfileAtomically("business-b", async () => "validated", () => {});
+
+    expect(await getCredentialProvider()).not.toBe(previousProvider);
+  });
+
   async function loadTwoProfiles(): Promise<void> {
     await writeConfig({
       default: "business-a",
