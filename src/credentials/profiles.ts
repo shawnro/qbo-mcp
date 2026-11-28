@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from "fs";
 import { homedir } from "os";
 import { isAbsolute, join } from "path";
 import type { CredentialMode } from "./types.js";
+import { runLocalOperation } from "../runtime/local-operation-coordinator.js";
 
 const VALID_MODES: CredentialMode[] = ["local", "aws", "azure"];
 
@@ -220,20 +221,20 @@ export function getProfile(name: string): QBProfile {
   return profile;
 }
 
-/**
- * Set the active profile by name.
- * Throws if the profile name doesn't exist in the config.
- */
-export function setActiveProfile(name: string): void {
-  if (!profileConfig) {
-    throw new Error("Cannot switch profiles: no profiles config loaded.");
-  }
-  if (!profileConfig.profiles[name]) {
-    throw new Error(
-      `Profile "${name}" not found. Available profiles: ${Object.keys(profileConfig.profiles).join(", ")}.`
-    );
-  }
-  activeProfileName = name;
+export async function switchProfileAtomically<T>(
+  name: string,
+  validate: (profile: QBProfile) => Promise<T>,
+  activate: () => void
+): Promise<{ previousName: string; value: T }> {
+  return runLocalOperation(async () => {
+    const profile = getProfile(name);
+    const previousName = activeProfileName ?? name;
+    const value = await validate(profile);
+
+    activeProfileName = name;
+    activate();
+    return { previousName, value };
+  });
 }
 
 /**

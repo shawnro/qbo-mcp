@@ -11,7 +11,6 @@ export {
   getActiveProfileName,
   getActiveProfile,
   getProfile,
-  setActiveProfile,
 } from "./profiles.js";
 export type { QBProfile, QBProfileConfig, QBUploadRoot } from "./profiles.js";
 
@@ -23,11 +22,8 @@ import { LocalCredentialProvider } from "./local-provider.js";
 import {
   hasProfiles,
   getActiveProfile,
-  getActiveProfileName,
-  getProfile,
-  setActiveProfile,
+  switchProfileAtomically as switchProfileStateAtomically,
 } from "./profiles.js";
-import { runLocalOperation } from "../runtime/local-operation-coordinator.js";
 
 // Singleton provider instance
 let providerInstance: CredentialProvider | null = null;
@@ -92,35 +88,15 @@ export function clearProviderCache(): void {
   providerInstance = null;
 }
 
-/**
- * Switch the active profile. Clears provider singleton so the next
- * getCredentialProvider() call creates a fresh provider for the new profile.
- * Returns the previous profile name for rollback support.
- */
-export function switchProfile(name: string): string {
-  const previousName = getActiveProfileName();
-  setActiveProfile(name); // throws if profile doesn't exist
-  clearProviderCache();
-  return previousName || name;
-}
-
 export async function switchProfileAtomically<T>(
   name: string,
   validate: (profile: QBProfile) => Promise<T>,
   activate: () => void
 ): Promise<{ previousName: string; value: T }> {
-  const run = async () => {
-    const profile = getProfile(name);
-    const previousName = getActiveProfileName() ?? name;
-    const value = await validate(profile);
-
-    setActiveProfile(name);
+  return switchProfileStateAtomically(name, validate, () => {
     clearProviderCache();
     activate();
-    return { previousName, value };
-  };
-
-  return runLocalOperation(run);
+  });
 }
 
 /**
