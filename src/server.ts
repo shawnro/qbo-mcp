@@ -1,5 +1,6 @@
 // MCP Server setup and handler registration
 
+import { createRequire as createNodeRequire } from "node:module";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
   CallToolRequestSchema,
@@ -9,6 +10,21 @@ import { toolDefinitions, executeTool } from "./tools/index.js";
 import { createToolExecutor, getToolDefinitions } from "./tools/capabilities.js";
 import type { DeploymentMode } from "./tools/capabilities.js";
 import type { QboRequestContext } from "./runtime/types.js";
+
+function readPackageVersion(): string {
+  const packageMetadata: unknown = createNodeRequire(import.meta.url)("../package.json");
+  if (
+    typeof packageMetadata === "object" &&
+    packageMetadata !== null &&
+    "version" in packageMetadata &&
+    typeof packageMetadata.version === "string"
+  ) {
+    return packageMetadata.version;
+  }
+  throw new Error("Package metadata must contain a server version");
+}
+
+const serverVersion = readPackageVersion();
 
 export type McpServerOptions =
   | { deploymentMode?: "local"; context?: QboRequestContext }
@@ -27,7 +43,7 @@ export function createMcpServer(options: McpServerOptions = {}): Server {
   const server = new Server(
     {
       name: "qbo-mcp",
-      version: "1.0.0",
+      version: serverVersion,
     },
     {
       capabilities: {
